@@ -2,8 +2,11 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ActivityIndicator, Animated, LayoutAnimation,
-  UIManager, Platform,
+  UIManager, Platform, Dimensions,
 } from 'react-native';
+
+const { width: SCREEN_W } = Dimensions.get('window');
+const CHALLENGE_CARD_W = (SCREEN_W - 32 - 8) / 2;
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { CHALLENGES } from '../constants/challenges';
@@ -267,50 +270,54 @@ export default function ChallengesScreen() {
                 <Text style={[S.groupCount, { color: C.textMuted }]}>{done}/{items.length}</Text>
               </View>
 
-              {/* Challenge cards */}
-              {items.map(item => {
-                const isDone   = completedIds.has(item.id);
-                const isExpand = expanded === item.id;
-                const isBusy   = completing === item.id;
-                return (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[S.challengeCard, { backgroundColor: C.card }, isDone && { opacity: 0.55 }]}
-                    onPress={() => toggleExpand(item.id)}
-                    activeOpacity={0.85}
-                  >
-                    {/* Colored left strip */}
-                    <View style={[S.cardStrip, { backgroundColor: meta.color }]} />
+              {/* Challenge cards — 2 column grid, expands to full width */}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {items.map(item => {
+                  const isDone   = completedIds.has(item.id);
+                  const isExpand = expanded === item.id;
+                  const isBusy   = completing === item.id;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[S.challengeGridCard, {
+                        backgroundColor: C.card,
+                        width: isExpand ? '100%' : CHALLENGE_CARD_W,
+                        opacity: isDone ? 0.55 : 1,
+                      }]}
+                      onPress={() => toggleExpand(item.id)}
+                      activeOpacity={0.85}
+                    >
+                      {/* Icon + XP row */}
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                        <View style={[S.challengeGridIcon, { backgroundColor: dark ? meta.bgDark : meta.bg }]}>
+                          <Ionicons name={item.icon} size={20} color={meta.color} />
+                        </View>
+                        <View style={[S.xpPill, { backgroundColor: dark ? meta.bgDark : meta.bg }]}>
+                          <Text style={[S.xpPillText, { color: meta.color }]}>+{item.xp} XP</Text>
+                        </View>
+                      </View>
 
-                    <View style={{ flex: 1 }}>
-                      {/* Card top row */}
-                      <View style={S.cardRow}>
-                        <View style={[S.cardIcon, { backgroundColor: dark ? meta.bgDark : meta.bg }]}>
-                          <Ionicons name={item.icon} size={16} color={meta.color} />
+                      {/* Title */}
+                      <Text
+                        style={[S.challengeGridTitle, { color: isDone ? C.textMuted : C.text }, isDone && { textDecorationLine: 'line-through' }]}
+                        numberOfLines={isExpand ? undefined : 2}
+                      >
+                        {item.title}
+                      </Text>
+
+                      {/* Tag + status */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                        <View style={[S.tagPill, { backgroundColor: dark ? 'rgba(255,255,255,0.07)' : '#F1F5F9' }]}>
+                          <Text style={[S.tagText, { color: C.textMuted }]}>{item.tag}</Text>
                         </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[S.cardTitle, { color: isDone ? C.textMuted : C.text }, isDone && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
-                            {item.title}
-                          </Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                            <View style={[S.tagPill, { backgroundColor: dark ? 'rgba(255,255,255,0.07)' : '#F1F5F9' }]}>
-                              <Text style={[S.tagText, { color: C.textMuted }]}>{item.tag}</Text>
-                            </View>
-                          </View>
-                        </View>
-                        <View style={{ alignItems: 'flex-end', gap: 5 }}>
-                          <View style={[S.xpPill, { backgroundColor: dark ? meta.bgDark : meta.bg }]}>
-                            <Text style={[S.xpPillText, { color: meta.color }]}>+{item.xp} XP</Text>
-                          </View>
-                          {isDone
-                            ? <Ionicons name="checkmark-circle" size={18} color={meta.color} />
-                            : <Ionicons name={isExpand ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />}
-                        </View>
+                        {isDone
+                          ? <Ionicons name="checkmark-circle" size={15} color={meta.color} />
+                          : <Ionicons name={isExpand ? 'chevron-up' : 'chevron-down'} size={13} color={C.textMuted} />}
                       </View>
 
                       {/* Expanded panel */}
                       {isExpand && (
-                        <View style={[S.expandPanel, { borderTopColor: dark ? '#1E293B' : '#F1F5F9' }]}>
+                        <View style={[S.expandPanel, { borderTopColor: dark ? '#1E293B' : '#F1F5F9', marginLeft: 0 }]}>
                           <Text style={[S.expandDesc, { color: C.textSec }]}>{item.description}</Text>
                           {!isDone && (
                             <TouchableOpacity
@@ -331,10 +338,10 @@ export default function ChallengesScreen() {
                           )}
                         </View>
                       )}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
           );
         })}
@@ -415,17 +422,15 @@ const makeStyles = (C, dark) => StyleSheet.create({
   groupDot:   { width: 8, height: 8, borderRadius: 4 },
   groupCount: { fontSize: 12, fontWeight: '500' },
 
-  // Challenge cards
-  challengeCard: {
-    flexDirection: 'row', borderRadius: 14, marginBottom: 8, overflow: 'hidden',
+  // Challenge grid cards
+  challengeGridCard: {
+    borderRadius: 16, padding: 14, marginBottom: 0,
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
   },
-  cardStrip: { width: 3 },
-  cardRow:   { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
-  cardIcon:  { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
+  challengeGridIcon:  { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  challengeGridTitle: { fontSize: 14, fontWeight: '700' },
 
-  expandPanel: { paddingHorizontal: 12, paddingBottom: 12, borderTopWidth: 1, paddingTop: 10, marginLeft: 58 },
+  expandPanel: { paddingBottom: 4, borderTopWidth: 1, paddingTop: 12, marginTop: 10 },
   expandDesc:  { fontSize: 13, lineHeight: 20, marginBottom: 12 },
 
   completeBtn:     { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },

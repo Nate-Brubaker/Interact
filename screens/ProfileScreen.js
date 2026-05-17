@@ -4,7 +4,7 @@ import {
   ActivityIndicator, TextInput, Modal, Image, Switch, Alert,
   Dimensions,
 } from 'react-native';
-import { LineChart, BarChart } from 'react-native-chart-kit';
+import { LineChart } from 'react-native-chart-kit';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -33,8 +33,7 @@ export default function ProfileScreen() {
   const [avatarUri,      setAvatarUri]      = useState(null);
   const [editingName,    setEditingName]    = useState(false);
   const [nameInput,      setNameInput]      = useState('');
-  const [selectedStat,   setSelectedStat]   = useState('avg_confidence');
-  const [chartType,      setChartType]      = useState('line');
+  const [currentStatIdx, setCurrentStatIdx] = useState(0);
   const [settings,       setSettings]       = useState({ practiceReminders: false, hapticFeedback: true });
 
   useFocusEffect(useCallback(() => { loadProfile(); }, []));
@@ -98,11 +97,8 @@ export default function ProfileScreen() {
     if (error) Alert.alert('Sign out failed', error.message);
   }
 
-  const chartData  = useMemo(() => prepareChartData(sessions, selectedStat), [sessions, selectedStat]);
-  const activeStat = STATS.find(s => s.key === selectedStat);
-
-  const chartConfig = useMemo(() => {
-    const hex = activeStat?.color ?? '#6366F1';
+  function chartConfigForStat(stat) {
+    const hex = stat?.color ?? '#6366F1';
     const r = parseInt(hex.slice(1, 3), 16);
     const g = parseInt(hex.slice(3, 5), 16);
     const b = parseInt(hex.slice(5, 7), 16);
@@ -115,7 +111,7 @@ export default function ProfileScreen() {
       propsForDots: { r: '4', strokeWidth: '2', stroke: hex },
       propsForBackgroundLines: { stroke: dark ? '#334155' : '#E2E8F0', strokeDasharray: '' },
     };
-  }, [C, activeStat, dark]);
+  }
 
   const badgeStats = useMemo(() => getBadgeStats({
     sessions, completedIds, streak: currentStreak, levelIndex: levelInfo.index,
@@ -201,70 +197,74 @@ export default function ProfileScreen() {
         <StreakCard currentStreak={currentStreak} sessions={sessions} />
       </View>
 
-      {/* ── Performance chart ─────────────────────────────────────────────── */}
+      {/* ── Performance chart gallery ─────────────────────────────────────── */}
       {sessions.length > 0 && (
-        <View style={{ paddingHorizontal: 16, marginTop: 24 }}>
-          <Text style={[S.section, { color: C.textMuted }]}>PERFORMANCE OVER TIME</Text>
+        <>
+          <Text style={[S.section, { color: C.textMuted, paddingHorizontal: 16, marginTop: 24 }]}>PERFORMANCE OVER TIME</Text>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-            <View style={{ flexDirection: 'row', gap: 7, paddingRight: 16 }}>
-              {STATS.map(stat => {
-                const sel = selectedStat === stat.key;
-                return (
-                  <TouchableOpacity
-                    key={stat.key}
-                    onPress={() => setSelectedStat(stat.key)}
-                    activeOpacity={0.7}
-                    style={[S.chip, { borderColor: sel ? stat.color : C.border, backgroundColor: sel ? stat.color + '20' : C.card }]}
-                  >
-                    <View style={[S.chipDot, { backgroundColor: stat.color }]} />
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: sel ? stat.color : C.textSec }}>{stat.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={e => {
+              const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
+              setCurrentStatIdx(idx);
+            }}
+            scrollEventThrottle={16}
+          >
+            {STATS.map(stat => {
+              const data   = prepareChartData(sessions, stat.key);
+              const config = chartConfigForStat(stat);
+              return (
+                <View key={stat.key} style={{ width: SCREEN_W, paddingHorizontal: 16 }}>
+                  <View style={[S.card, { backgroundColor: C.card, paddingHorizontal: 0, paddingTop: 14, paddingBottom: 0, overflow: 'hidden' }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, marginBottom: 10 }}>
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: stat.color }} />
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: C.text }}>{stat.label}</Text>
+                    </View>
+                    {data ? (
+                      <>
+                        <LineChart
+                          data={data}
+                          width={CHART_W}
+                          height={180}
+                          chartConfig={config}
+                          bezier
+                          style={{ borderRadius: 16 }}
+                          withInnerLines
+                          withOuterLines={false}
+                          withVerticalLines={false}
+                        />
+                        {stat.key === 'grade' && (
+                          <Text style={{ fontSize: 10, color: C.textMuted, textAlign: 'center', paddingBottom: 12 }}>
+                            A+ = 10 · A = 9.5 · B = 8 · C = 6.5 · D = 5 · F = 3
+                          </Text>
+                        )}
+                      </>
+                    ) : (
+                      <View style={{ height: 80, alignItems: 'center', justifyContent: 'center', paddingBottom: 14 }}>
+                        <Text style={{ color: C.textMuted, fontSize: 14 }}>Not enough data yet</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
           </ScrollView>
 
-          <View style={[S.toggle, { backgroundColor: C.cardAlt }]}>
-            {[
-              { type: 'line', icon: 'trending-up-outline', label: 'Line' },
-              { type: 'bar',  icon: 'bar-chart-outline',   label: 'Bar'  },
-            ].map(({ type, icon, label }) => (
-              <TouchableOpacity
-                key={type}
-                style={[S.toggleBtn, chartType === type && [S.toggleBtnActive, { backgroundColor: C.card }]]}
-                onPress={() => setChartType(type)}
-                activeOpacity={0.7}
-              >
-                <Ionicons name={icon} size={14} color={chartType === type ? C.accent : C.textMuted} />
-                <Text style={{ fontSize: 12, fontWeight: '600', marginLeft: 5, color: chartType === type ? C.accent : C.textMuted }}>{label}</Text>
-              </TouchableOpacity>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 10 }}>
+            {STATS.map((stat, i) => (
+              <View
+                key={stat.key}
+                style={{
+                  width: currentStatIdx === i ? 16 : 6,
+                  height: 6, borderRadius: 3,
+                  backgroundColor: currentStatIdx === i ? stat.color : (dark ? '#334155' : '#E2E8F0'),
+                }}
+              />
             ))}
           </View>
-
-          {chartData ? (
-            <View style={[S.card, { backgroundColor: C.card, paddingHorizontal: 0, paddingVertical: 12, overflow: 'hidden' }]}>
-              {chartType === 'line' ? (
-                <LineChart data={chartData} width={CHART_W} height={220} chartConfig={chartConfig} bezier
-                  style={{ borderRadius: 16 }} withInnerLines withOuterLines={false} withVerticalLines={false} />
-              ) : (
-                <BarChart data={chartData} width={CHART_W} height={220} chartConfig={chartConfig}
-                  style={{ borderRadius: 16 }} withInnerLines showValuesOnTopOfBars fromZero
-                  yAxisLabel="" yAxisSuffix="" />
-              )}
-            </View>
-          ) : (
-            <View style={[S.card, { backgroundColor: C.card, height: 90, alignItems: 'center', justifyContent: 'center' }]}>
-              <Text style={{ color: C.textMuted, fontSize: 14 }}>Not enough data for this stat yet</Text>
-            </View>
-          )}
-
-          {selectedStat === 'grade' && chartData && (
-            <Text style={{ fontSize: 11, color: C.textMuted, textAlign: 'center', marginTop: 8 }}>
-              Grade scale: A+ = 10 · A = 9.5 · B = 8 · C = 6.5 · D = 5 · F = 3
-            </Text>
-          )}
-        </View>
+        </>
       )}
 
       {/* ── Badges ────────────────────────────────────────────────────────── */}

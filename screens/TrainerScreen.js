@@ -2,7 +2,10 @@
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Switch,
   ActivityIndicator, Animated, Alert, SafeAreaView, Easing, Modal, PanResponder, Image,
+  Dimensions,
 } from 'react-native';
+
+const { width: SCREEN_W } = Dimensions.get('window');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -1240,6 +1243,8 @@ export default function TrainerScreen() {
   // ── Render: selecting ─────────────────────────────────────────────────────
 
   if (phase === 'selecting') {
+    const GRID_CARD_W = (SCREEN_W - 40 - 10) / 2;
+
     return (
       <>
         <ScrollView style={S.container} contentContainerStyle={S.selectContent} showsVerticalScrollIndicator={false}>
@@ -1247,10 +1252,10 @@ export default function TrainerScreen() {
             opacity: headerAnim,
             transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }],
           }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
               <View>
-                <Text style={S.selectTitle}>Choose a Scenario</Text>
-                <Text style={S.selectSub}>Pick what you want to practice</Text>
+                <Text style={S.selectTitle}>Trainer</Text>
+                <Text style={S.selectSub}>Pick a scenario to practice</Text>
               </View>
               <TouchableOpacity onPress={openTrainSettings} style={S.gearBtn} activeOpacity={0.75}>
                 <Ionicons name="settings-outline" size={22} color="#64748B" />
@@ -1258,63 +1263,69 @@ export default function TrainerScreen() {
             </View>
           </Animated.View>
 
-          {SCENARIOS.map((s, i) => (
-            <Animated.View key={s.id} style={{
-              opacity: cardAnims[i],
-              transform: [{ translateY: cardAnims[i].interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-            }}>
-              <TouchableOpacity style={S.scenarioCard} onPress={() => startConversation(s)} activeOpacity={0.7}>
-                <View style={[S.scenarioAccent, { backgroundColor: s.color }]} />
-                <View style={[S.scenarioIconWrap, { backgroundColor: s.color + '18' }]}>
-                  <Ionicons name={s.icon} size={20} color={s.color} />
-                </View>
-                <View style={S.scenarioBody}>
-                  <Text style={S.scenarioLabel}>{s.label}</Text>
-                  <Text style={S.scenarioDesc}>{s.desc}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
-              </TouchableOpacity>
-            </Animated.View>
-          ))}
+          {/* Scenario grid */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {SCENARIOS.map((s, i) => (
+              <Animated.View key={s.id} style={{
+                opacity: cardAnims[i],
+                transform: [{ translateY: cardAnims[i].interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+              }}>
+                <TouchableOpacity
+                  style={[S.scenarioGridCard, { backgroundColor: C.card, width: GRID_CARD_W }]}
+                  onPress={() => startConversation(s)}
+                  activeOpacity={0.75}
+                >
+                  <View style={[S.scenarioGridIcon, { backgroundColor: s.color + '18' }]}>
+                    <Ionicons name={s.icon} size={26} color={s.color} />
+                  </View>
+                  <Text style={[S.scenarioGridLabel, { color: C.text }]}>{s.label}</Text>
+                  <Text style={[S.scenarioGridDesc, { color: C.textMuted }]} numberOfLines={2}>{s.desc}</Text>
+                  <View style={[S.scenarioStartPill, { backgroundColor: s.color + '18', marginTop: 14 }]}>
+                    <Text style={[S.scenarioStartText, { color: s.color }]}>Start</Text>
+                    <Ionicons name="arrow-forward" size={11} color={s.color} />
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
+            ))}
+          </View>
 
+          {/* Recent sessions */}
           {recentSessions.length > 0 && (
-            <View style={{ marginTop: 28 }}>
+            <View style={{ marginTop: 32 }}>
               <Text style={S.recentHeading}>RECENT SESSIONS</Text>
-              {recentSessions.slice(0, 5).map(session => {
-                const sc  = SCENARIOS.find(s => s.id === session.scenario_id);
-                const col = sc?.color ?? '#94A3B8';
-                const gc  = session.grade?.startsWith('A') ? '#22C55E'
-                  : session.grade?.startsWith('B') ? C.accent
-                  : session.grade?.startsWith('C') ? '#F97316' : '#EF4444';
-                const metaParts = [
-                  session.avg_confidence   != null ? `${session.avg_confidence} conf`   : null,
-                  session.avg_clarity      != null ? `${session.avg_clarity} clar`      : null,
-                  session.avg_energy       != null ? `${session.avg_energy} enrg`       : null,
-                  session.turn_count       != null ? `${session.turn_count} turns`      : null,
-                ].filter(Boolean);
-                return (
-                  <TouchableOpacity
-                    key={session.id}
-                    style={S.recentCard}
-                    activeOpacity={0.7}
-                    onPress={() => { setSessionDetailData(session); setSessionDetailOpen(true); }}
-                  >
-                    <View style={[S.recentAccent, { backgroundColor: col }]} />
-                    <View style={S.recentBody}>
-                      <View style={S.recentTop}>
-                        <Text style={S.recentScenario}>{session.scenario_label}</Text>
-                        <View style={[S.recentGradeBadge, { backgroundColor: gc + '18' }]}>
-                          <Text style={[S.recentGradeText, { color: gc }]}>{session.grade ?? '-'}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }}>
+                {recentSessions.slice(0, 5).map(session => {
+                  const sc  = SCENARIOS.find(s => s.id === session.scenario_id);
+                  const col = sc?.color ?? '#94A3B8';
+                  const gc  = session.grade?.startsWith('A') ? '#22C55E'
+                    : session.grade?.startsWith('B') ? C.accent
+                    : session.grade?.startsWith('C') ? '#F97316' : '#EF4444';
+                  return (
+                    <TouchableOpacity
+                      key={session.id}
+                      style={[S.recentGridCard, { backgroundColor: C.card }]}
+                      activeOpacity={0.75}
+                      onPress={() => { setSessionDetailData(session); setSessionDetailOpen(true); }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                        <View style={[S.recentGridIcon, { backgroundColor: col + '18' }]}>
+                          <Ionicons name={sc?.icon ?? 'chatbubble-outline'} size={18} color={col} />
                         </View>
-                        <Text style={S.recentDate}>{formatDate(session.created_at)}</Text>
+                        {session.grade ? (
+                          <View style={[S.recentGradeBadge, { backgroundColor: gc + '18' }]}>
+                            <Text style={[S.recentGradeText, { color: gc }]}>{session.grade}</Text>
+                          </View>
+                        ) : null}
                       </View>
-                      {metaParts.length > 0 && (
-                        <Text style={S.recentMeta}>{metaParts.join(' · ')}</Text>
-                      )}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                      <Text style={[S.recentGridScenario, { color: C.text }]} numberOfLines={1}>{session.scenario_label}</Text>
+                      <Text style={[S.recentGridDate, { color: C.textMuted }]}>{formatDate(session.created_at)}</Text>
+                      {session.turn_count ? (
+                        <Text style={[S.recentGridMeta, { color: C.textMuted }]}>{session.turn_count} turns</Text>
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
             </View>
           )}
         </ScrollView>
@@ -1640,18 +1651,18 @@ const makeStyles = (C, dark) => StyleSheet.create({
 
   selectContent: { padding: 20, paddingBottom: 110 },
   selectTitle: { fontSize: 26, fontWeight: '800', color: C.text, marginBottom: 4 },
-  selectSub:   { fontSize: 14, color: C.textSec, marginBottom: 28 },
-  scenarioCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: C.card,
-    borderRadius: 16, marginBottom: 10, overflow: 'hidden',
+  selectSub:   { fontSize: 14, color: C.textSec },
+
+  scenarioGridCard: {
+    borderRadius: 18, padding: 16,
     shadowColor: C.shadow, shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
   },
-  scenarioAccent:   { width: 3, alignSelf: 'stretch' },
-  scenarioIconWrap: { width: 40, height: 40, borderRadius: 12, margin: 14, alignItems: 'center', justifyContent: 'center' },
-  scenarioBody:  { flex: 1, paddingVertical: 16, paddingRight: 4 },
-  scenarioLabel: { fontSize: 15, fontWeight: '700', color: C.text, marginBottom: 2 },
-  scenarioDesc:  { fontSize: 12, color: C.textMuted },
+  scenarioGridIcon:  { width: 52, height: 52, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  scenarioGridLabel: { fontSize: 15, fontWeight: '800', color: C.text, marginBottom: 4 },
+  scenarioGridDesc:  { fontSize: 12, lineHeight: 17, color: C.textMuted },
+  scenarioStartPill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
+  scenarioStartText: { fontSize: 12, fontWeight: '700' },
 
   convHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -1797,14 +1808,16 @@ const makeStyles = (C, dark) => StyleSheet.create({
   btnSecondary:     { flex: 1, backgroundColor: C.accentBg, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   btnSecondaryText: { color: C.accent, fontWeight: '700', fontSize: 15 },
 
-  recentHeading:    { fontSize: 11, fontWeight: '700', color: C.textMuted, letterSpacing: 1.2, marginBottom: 10 },
-  recentCard:       { flexDirection: 'row', backgroundColor: C.card, borderRadius: 12, marginBottom: 8, overflow: 'hidden', shadowColor: C.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
-  recentAccent:     { width: 3, alignSelf: 'stretch' },
-  recentBody:       { flex: 1, paddingVertical: 10, paddingHorizontal: 12 },
-  recentTop:        { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 },
-  recentScenario:   { fontSize: 13, fontWeight: '700', color: C.text, flex: 1 },
+  recentHeading:    { fontSize: 11, fontWeight: '700', color: C.textMuted, letterSpacing: 1.2, marginBottom: 12 },
   recentGradeBadge: { borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
   recentGradeText:  { fontSize: 11, fontWeight: '800' },
-  recentDate:       { fontSize: 11, color: C.textMuted },
-  recentMeta:       { fontSize: 11, color: C.textMuted },
+
+  recentGridCard: {
+    width: 148, borderRadius: 16, padding: 14,
+    shadowColor: C.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1,
+  },
+  recentGridIcon:    { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  recentGridScenario:{ fontSize: 13, fontWeight: '700', marginBottom: 3 },
+  recentGridDate:    { fontSize: 11, marginBottom: 2 },
+  recentGridMeta:    { fontSize: 11 },
 });

@@ -79,11 +79,19 @@ function ProfileNavigator() {
 
 // ─── Floating tab bar ─────────────────────────────────────────────────────────
 
+const LESSON_SCREENS = new Set(['LessonDetail', 'LessonTrainer']);
+
 function FloatingTabBar({ state, descriptors, navigation }) {
   const insets = useSafeAreaInsets();
   const { dark, colors: C } = useTheme();
   const radius = insets.bottom > 0 ? 28 : 14;
   const bottom = 19;
+
+  // Hide tab bar when inside a lesson or drill screen
+  const activeTab    = state.routes[state.index];
+  const nestedState  = activeTab?.state;
+  const nestedRoute  = nestedState?.routes?.[nestedState.index ?? 0];
+  if (nestedRoute && LESSON_SCREENS.has(nestedRoute.name)) return null;
 
   return (
     <View style={[S.bar, { borderRadius: radius, bottom, backgroundColor: C.card }]}>

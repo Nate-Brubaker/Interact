@@ -1,7 +1,8 @@
 # Interact - Claude Instructions
 
 ## Writing style (enforced everywhere)
-- **No em dashes.** Never use — in any output: lesson content, challenge descriptions, UI strings, AI trainer prompts, code comments, or anywhere else. Use a regular hyphen (-) or rewrite the sentence instead.
+- **No em dashes.** Never use — in any output: lesson content, challenge descriptions, UI strings, AI trainer prompts, code comments, or anywhere else. Rewrite the sentence instead.
+- **No hyphens used as pauses or breaks in sentences.** Never write ` - ` as a separator. Use a comma, period, or colon instead.
 - No ellipsis abuse. Use periods or restructure instead of trailing off...
 - Write short, punchy sentences in content. Active voice. No filler phrases ("It's worth noting that", "Keep in mind that").
 
@@ -42,7 +43,7 @@ React Native / Expo (managed workflow) social skills training app. Four tabs: Le
 Each lesson has 4 steps: Learn (content cards) -> Quiz (multiple choice) -> Practice (AI trainer link) -> Challenge (linked real-world challenge). Completing the final step marks the lesson done in AsyncStorage under key `learn_completed`.
 
 ## AI trainer
-Scenarios: job_interview, networking, small_talk, new_friends, difficult. The AI plays a realistic character and grades sessions on confidence, clarity, energy, specificity, active_listening, and overall grade. Prompts must never use em dashes.
+Scenarios: job_interview, networking, small_talk, new_friends, difficult. The AI plays a realistic character and grades sessions on confidence, clarity, energy, specificity, active_listening, and overall grade. Prompts must never use em dashes or hyphens as sentence separators.
 
 ## Design tokens (lib/theme.js)
 ```
