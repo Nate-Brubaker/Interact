@@ -13,19 +13,9 @@ import { ThemedText, Line, Button, ArtBackdrop } from '../components/ui';
 import { ART } from '../constants/art';
 import { StatusBar } from 'expo-status-bar';
 import { UNITS } from '../constants/lessons';
+import { askAI } from '../lib/api';
 
-const OPENAI_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY?.trim();
 const WAV_OPTIONS = { extension: '.wav', sampleRate: 16000, numberOfChannels: 1, bitRate: 128000 };
-
-async function fetchGPT(messages, model = 'gpt-4o', maxTokens = 150) {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPENAI_KEY}` },
-    body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
-  });
-  if (!res.ok) throw new Error(`API ${res.status}`);
-  return res.json();
-}
 
 function extractJSON(raw) {
   let s = raw.replace(/```(?:json)?\s*/gi, '').replace(/```/g, '').trim();
@@ -110,7 +100,7 @@ export default function LessonTrainerScreen({ route, navigation }) {
       const base64Audio = await FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
       const ext = uri.split('.').pop()?.toLowerCase() ?? 'wav';
 
-      const data = await fetchGPT([
+      const data = await askAI([
         {
           role: 'system',
           content: `Evaluate whether the user completed a speaking task. Judge only the words spoken, not physical cues.

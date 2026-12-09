@@ -20,7 +20,7 @@ import { Row, Line, ThemedText, SectionHeader, SwitchRow, Block, Button, Meter, 
 import { ART } from '../constants/art';
 import { StatusBar } from 'expo-status-bar';
 import { getProfile, calculateAge } from '../lib/profile';
-import { saveSession } from '../lib/api';
+import { saveSession, askAI } from '../lib/api';
 import { useData } from '../lib/DataContext';
 
 const WAV_RECORDING_OPTIONS = {
@@ -46,8 +46,6 @@ const SILENCE_MS     = 1500;
 const MIN_SPEECH_MS  = 500;  // must speak for this long before silence detection activates
 const MAX_RECORD_MS  = 60000;
 const COUNTDOWN_S    = 20;
-
-const OPENAI_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY?.trim();
 
 // ─── Scenarios ────────────────────────────────────────────────────────────────
 
@@ -137,22 +135,11 @@ function extractJSON(raw) {
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
-async function fetchGPT(messages, model = 'gpt-4o', maxTokens = 200) {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPENAI_KEY}` },
-    body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(`OpenAI ${res.status}: ${err?.error?.message ?? 'unknown error'}`);
-  }
-  return res.json();
-}
+// askAI (lib/api.js) sends each request through the `chat` Edge Function.
 
 async function getOpeningLine(scenarioId, profile, settings) {
   const system = getRolePrompt(scenarioId) + buildProfileContext(scenarioId, profile) + buildBehaviorContext(settings);
-  const data = await fetchGPT([
+  const data = await askAI([
     { role: 'system', content: system },
     { role: 'user',   content: 'Open the conversation naturally in 1-2 sentences. Sound like a real person, not scripted. End with a direct question so the other person knows what to respond to. Reply with only that opening.' },
   ], 'gpt-4o', 120);
@@ -174,7 +161,7 @@ Return a JSON object with EXACTLY these fields, no extra fields, no prose outsid
 
 Return ONLY valid JSON. No extra text.`;
 
-  const data = await fetchGPT(
+  const data = await askAI(
     [
       { role: 'system', content: systemPrompt },
       ...history,
@@ -200,7 +187,7 @@ Return ONLY valid JSON. No extra text.`;
 
 async function generateStats(scenarioId, analyses) {
   const scenarioLabel = SCENARIOS.find(s => s.id === scenarioId)?.label ?? scenarioId;
-  const data = await fetchGPT(
+  const data = await askAI(
     [
       {
         role: 'user',

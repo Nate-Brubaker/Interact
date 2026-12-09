@@ -15,7 +15,7 @@ A social skills training app built with React Native and Expo. Learn through sho
 - React Navigation (bottom tabs with nested native stacks)
 - Supabase for auth and data storage
 - AsyncStorage for local settings and profile data
-- Anthropic and OpenAI APIs for the AI trainer
+- OpenAI GPT-4o (audio) for the AI trainer, called through a Supabase Edge Function
 
 ## Getting started
 
@@ -32,14 +32,17 @@ cd Interact
 npm install
 ```
 
-### Environment variables
+### AI server (one time)
 
-Create a `.env` file in the project root:
+The app never holds an OpenAI key. It sends AI requests to a Supabase Edge Function ([supabase/functions/chat](supabase/functions/chat/index.ts)), which keeps the key as a server secret and calls OpenAI itself. Your project ref is the subdomain of the Supabase URL in `lib/supabase.js`.
 
+```bash
+npx supabase login
+npx supabase secrets set OPENAI_API_KEY=your_openai_key --project-ref your_project_ref
+npx supabase functions deploy chat --project-ref your_project_ref
 ```
-EXPO_PUBLIC_ANTHROPIC_API_KEY=your_anthropic_key
-EXPO_PUBLIC_OPENAI_API_KEY=your_openai_key
-```
+
+Until the function is deployed, the Trainer and lesson practice can't reach the AI.
 
 ### Run
 
@@ -58,6 +61,11 @@ Then pick a target:
 
 If something breaks after pulling changes, clear the cache with `npx expo start -c`.
 
+## Security
+
+- **API keys stay on the server.** Expo bundles every `EXPO_PUBLIC_` variable into the app, where anyone can read it. So the OpenAI key lives only in the Edge Function's secrets.
+- **The AI endpoint is not an open proxy.** The function rejects callers who aren't signed in (it checks for a real user, since the public anon key is itself a valid token). It also allows only the models the app uses and caps response length and request size.
+
 ## Project structure
 
 ```
@@ -67,5 +75,6 @@ screens/          One file per screen
 components/       Shared UI (StreakCard, ActivityCalendar, SkillRadar)
 constants/        Lesson, challenge, and badge definitions
 lib/              Supabase client, API calls, global data context, theme, helpers
+supabase/         Edge Functions (chat: the server side of the AI trainer)
 assets/           Icons and splash images
 ```
