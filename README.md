@@ -2,6 +2,7 @@
 
 A social skills training app built with React Native and Expo. Learn through short lessons, practice conversations with an AI trainer, and build confidence with real-world challenges.
 
+<img width="646" height="1150" alt="InteractScreenshot" src="https://github.com/user-attachments/assets/a8ccd41d-64aa-4d85-9400-706f3e62757f" />
 ## Features
 
 - **Learn:** Bite-sized lessons. Each one moves through content cards, a quiz, AI practice, and a real-world challenge.
