@@ -1,9 +1,10 @@
-﻿import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { View, ActivityIndicator, Animated, StyleSheet } from 'react-native';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { supabase } from './lib/supabase';
-import { ThemeProvider, useTheme } from './lib/theme';
+import { ThemeProvider, useTheme, LIGHT, DARK, FONT } from './lib/theme';
 import { DataProvider } from './lib/DataContext';
 import TabNavigator from './navigation/TabNavigator';
 import AuthNavigator from './navigation/AuthNavigator';
@@ -16,7 +17,7 @@ function AppContent({ session }) {
   const prevDarkRef   = useRef(dark);
 
   // Computed during render before useLayoutEffect updates prevDarkRef - gives the OLD bg color
-  const overlayBg = prevDarkRef.current ? '#0F172A' : '#F8F9FF';
+  const overlayBg = prevDarkRef.current ? DARK.bg : LIGHT.bg;
 
   useLayoutEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; prevDarkRef.current = dark; return; }
@@ -28,8 +29,8 @@ function AppContent({ session }) {
   }, [dark]);
 
   const navTheme = dark
-    ? { ...DarkTheme,    colors: { ...DarkTheme.colors,    background: '#0F172A', card: '#1E293B' } }
-    : { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: '#F8F9FF', card: '#ffffff' } };
+    ? { ...DarkTheme,    colors: { ...DarkTheme.colors,    background: DARK.bg, card: DARK.card } }
+    : { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: LIGHT.bg, card: LIGHT.card } };
 
   return (
     <NavigationContainer theme={navTheme}>
@@ -52,12 +53,13 @@ function AppContent({ session }) {
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [fontsLoaded, fontError] = useFonts({ [FONT.display]: require('./assets/fonts/BricolageGrotesque-Bold.ttf') });
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setLoading(false);
-    });
+    }).catch(() => setLoading(false));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
     });
@@ -66,9 +68,9 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      {loading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color="#4F46E5" />
+      {loading || (!fontsLoaded && !fontError) ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: LIGHT.night }}>
+          <ActivityIndicator size="large" color={LIGHT.onArt} />
         </View>
       ) : (
         <AppContent session={session} />

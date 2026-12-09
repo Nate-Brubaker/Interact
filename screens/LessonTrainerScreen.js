@@ -1,8 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import {
-  View, Text, TouchableOpacity, StyleSheet, Animated,
-  ActivityIndicator, Alert, ScrollView,
-} from 'react-native';
+import { View, Pressable, StyleSheet, Animated, ActivityIndicator, Alert, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -11,7 +8,10 @@ import {
 } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTheme } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, LIGHT } from '../lib/theme';
+import { ThemedText, Line, Button, ArtBackdrop } from '../components/ui';
+import { ART } from '../constants/art';
+import { StatusBar } from 'expo-status-bar';
 import { UNITS } from '../constants/lessons';
 
 const OPENAI_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY?.trim();
@@ -52,13 +52,12 @@ export default function LessonTrainerScreen({ route, navigation }) {
   const pulseAnim  = useRef(new Animated.Value(1)).current;
   const pulseLoop  = useRef(null);
   const mountedRef = useRef(true);
-  const unitColor  = unit?.color ?? '#6366F1';
 
   useEffect(() => {
     mountedRef.current = true;
     requestRecordingPermissionsAsync().then(({ granted }) => {
       if (!granted && mountedRef.current) {
-        Alert.alert('Microphone access needed', 'Please enable microphone access in Settings.');
+        Alert.alert('Microphone access needed', 'Turn on microphone access for Interact in Settings to practice out loud.');
         navigation.goBack();
       }
     });
@@ -149,7 +148,7 @@ Return JSON only:
     } catch {
       if (!mountedRef.current) return;
       setPhase('ready');
-      Alert.alert('Processing failed', 'Try speaking again.');
+      Alert.alert('Could not check that', 'Something went wrong sending your recording. Try saying it again.');
     }
   }
 
@@ -169,56 +168,52 @@ Return JSON only:
 
   if (!lesson || !unit) return null;
 
-  const p        = lesson.practices?.[practiceIndex] ?? {};
-  const micColor = phase === 'recording' ? '#EF4444' : unitColor;
+  const p         = lesson.practices?.[practiceIndex] ?? {};
+  const total     = lesson.practices?.length ?? 1;
+  const recording = phase === 'recording';
+
+  const header = (onArt) => (
+    <View style={[S.header, { paddingTop: insets.top + SPACE.sm }]}>
+      <StatusBar style={onArt || dark ? 'light' : 'dark'} />
+      <Pressable onPress={() => navigation.popToTop()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close lesson">
+        <Ionicons name="close" size={26} color={onArt ? C.onArt : C.textSec} />
+      </Pressable>
+      <ThemedText variant="subhead" tone={onArt ? 'onArtSec' : undefined}>Practice {practiceIndex + 1} of {total}</ThemedText>
+    </View>
+  );
 
   // ── Processing ──────────────────────────────────────────────────────────────
 
   if (phase === 'processing') {
     return (
-      <View style={[S.root, { backgroundColor: C.bg, paddingTop: insets.top }]}>
-        <View style={S.centeredContainer}>
-          <ActivityIndicator size="large" color={unitColor} />
-          <Text style={[S.statusText, { color: C.textMuted, marginTop: 16 }]}>Evaluating...</Text>
+      <View style={{ flex: 1 }}>
+        <ArtBackdrop source={ART.learn} offsetY={60} scale={1.5} />
+        {header(true)}
+        <View style={S.center}>
+          <ActivityIndicator color={C.onArt} />
+          <ThemedText variant="title" tone="onArt" style={{ marginTop: SPACE.md, textAlign: 'center' }}>Checking what you said</ThemedText>
         </View>
       </View>
     );
   }
 
-  // ── Pass ────────────────────────────────────────────────────────────────────
+  // ── Pass / Fail ─────────────────────────────────────────────────────────────
 
-  if (phase === 'pass') {
+  if (phase === 'pass' || phase === 'fail') {
+    const passed = phase === 'pass';
     return (
-      <View style={[S.root, { backgroundColor: C.bg, paddingTop: insets.top }]}>
-        <View style={S.centeredContainer}>
-          <View style={[S.resultCircle, { backgroundColor: '#22C55E18', borderColor: '#22C55E55' }]}>
-            <Ionicons name="checkmark-circle" size={64} color="#22C55E" />
-          </View>
-          <Text style={[S.resultTitle, { color: C.text }]}>Nice work!</Text>
-          <Text style={[S.resultSubtitle, { color: C.textMuted }]}>{feedback}</Text>
-        </View>
-      </View>
-    );
-  }
-
-  // ── Fail ────────────────────────────────────────────────────────────────────
-
-  if (phase === 'fail') {
-    return (
-      <View style={[S.root, { backgroundColor: C.bg, paddingTop: insets.top }]}>
-        <View style={S.centeredContainer}>
-          <View style={[S.resultCircle, { backgroundColor: '#F59E0B18', borderColor: '#F59E0B55' }]}>
-            <Ionicons name="refresh-circle" size={64} color="#F59E0B" />
-          </View>
-          <Text style={[S.resultTitle, { color: C.text }]}>Not quite</Text>
-          <Text style={[S.resultSubtitle, { color: C.textMuted }]}>{feedback}</Text>
-          <TouchableOpacity onPress={handleTryAgain} style={[S.resultBtn, { backgroundColor: unitColor }]}>
-            <Ionicons name="refresh" size={16} color="#fff" style={{ marginRight: 6 }} />
-            <Text style={S.resultBtnLabel}>Try Again</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleContinue} style={{ marginTop: 16 }}>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: C.textMuted }}>Skip for now</Text>
-          </TouchableOpacity>
+      <View style={{ flex: 1 }}>
+        <ArtBackdrop source={passed ? ART.challenges : ART.learn} offsetY={passed ? -60 : 40} scale={1.5} dim={!passed} />
+        {header(true)}
+        <View style={{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + SPACE.lg }}>
+          <ThemedText variant="hero" accessibilityRole="header">{passed ? 'Nice work' : 'Not quite yet'}</ThemedText>
+          {feedback ? <ThemedText variant="body" tone="onArtSec" style={{ marginTop: SPACE.sm, lineHeight: 25 }}>{feedback}</ThemedText> : null}
+          {!passed && (
+            <View style={{ marginTop: SPACE.xl, gap: SPACE.sm }}>
+              <Button title="Try again" variant="onArt" icon="mic" onPress={handleTryAgain} />
+              <Button title="Skip for now" variant="glass" onPress={handleContinue} />
+            </View>
+          )}
         </View>
       </View>
     );
@@ -227,80 +222,56 @@ Return JSON only:
   // ── Ready / Recording ───────────────────────────────────────────────────────
 
   return (
-    <View style={[S.root, { backgroundColor: C.bg }]}>
-      <View style={[S.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={() => navigation.popToTop()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <Ionicons name="close" size={24} color={C.textMuted} />
-        </TouchableOpacity>
-      </View>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      {header(false)}
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={S.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={[S.scenarioCard, { backgroundColor: dark ? '#1E293B' : '#fff' }]}>
-          <Text style={[S.cardLabel, { color: dark ? '#64748B' : '#94A3B8' }]}>THE SCENARIO</Text>
-          <Text style={[S.scenarioText, { color: C.text }]}>{p.scenario}</Text>
-        </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={S.content} showsVerticalScrollIndicator={false}>
+        <ThemedText variant="title" style={{ lineHeight: 30 }}>{p.scenario}</ThemedText>
 
         {p.type === 'reword' && (
-          <View style={[S.avoidCard, { backgroundColor: '#EF444412', borderColor: '#EF444440' }]}>
-            <Text style={[S.cardLabel, { color: '#EF4444' }]}>AVOID THIS</Text>
-            <Text style={[S.scenarioText, { color: C.text, fontStyle: 'italic' }]}>"{p.original}"</Text>
+          <View style={{ marginTop: SPACE.lg }}>
+            <Line size="title" muted>{p.original}</Line>
+            <ThemedText variant="footnote" tone="danger" style={{ marginTop: 6, marginLeft: Line.HANG.title }}>Don't say it like this</ThemedText>
           </View>
         )}
 
-        <View style={[S.goalCard, { backgroundColor: unitColor + '12', borderColor: unitColor + '40' }]}>
-          <Text style={[S.cardLabel, { color: unitColor }]}>YOUR TASK</Text>
-          <Text style={[S.goalText, { color: C.text }]}>{p.goal}</Text>
+        <View style={{ marginTop: SPACE.section }}>
+          <ThemedText variant="heading">Your turn</ThemedText>
+          <ThemedText variant="body" style={{ marginTop: SPACE.sm, lineHeight: 25 }}>{p.goal}</ThemedText>
         </View>
       </ScrollView>
 
-      <View style={[S.micArea, { paddingBottom: insets.bottom + 32 }]}>
-        <Text style={[S.instructionText, { color: dark ? '#64748B' : '#94A3B8' }]}>
-          {phase === 'ready' ? 'Tap to speak' : 'Tap to send'}
-        </Text>
-        <TouchableOpacity onPress={handleMicPress} activeOpacity={0.8}>
-          <Animated.View style={[S.micRing, {
-            backgroundColor: micColor + '18',
-            transform: [{ scale: pulseAnim }],
-          }]}>
-            <View style={[S.micButton, { backgroundColor: micColor }]}>
-              <Ionicons name={phase === 'recording' ? 'stop' : 'mic'} size={32} color="#fff" />
-            </View>
-          </Animated.View>
-        </TouchableOpacity>
+      <View style={[S.micArea, { paddingBottom: insets.bottom + SPACE.xl }]}>
+        <ArtBackdrop source={ART.learn} offsetY={-120} scale={1.3} />
+        <Pressable
+          onPress={handleMicPress}
+          accessibilityRole="button"
+          accessibilityLabel={recording ? 'Stop recording and check' : 'Start recording'}
+        >
+          {({ pressed }) => (
+            <Animated.View style={[S.micRing, { transform: [{ scale: pulseAnim }] }]}>
+              <View style={[S.micButton, { backgroundColor: recording ? C.danger : C.onArt, opacity: pressed ? 0.85 : 1 }]}>
+                <Ionicons name={recording ? 'stop' : 'mic'} size={32} color={recording ? C.onArt : LIGHT.accent} />
+              </View>
+            </Animated.View>
+          )}
+        </Pressable>
+        <ThemedText variant="subhead" tone="onArt">
+          {recording ? 'Listening. Tap to stop.' : 'Tap and say it out loud'}
+        </ThemedText>
       </View>
     </View>
   );
 }
 
 const S = StyleSheet.create({
-  root: { flex: 1 },
-
-  header: { paddingHorizontal: 20, paddingBottom: 12 },
-
-  scrollContent: { padding: 20, gap: 16 },
-
-  scenarioCard: {
-    borderRadius: 20, padding: 20,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3,
+  header:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.md },
+  content:   { paddingHorizontal: SPACE.gutter, paddingTop: SPACE.group, paddingBottom: SPACE.xl },
+  center:    { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACE.xl },
+  micArea:   {
+    alignItems: 'center', gap: SPACE.md, paddingTop: SPACE.xl, overflow: 'hidden',
+    borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, borderCurve: 'continuous',
   },
-  goalCard:  { borderRadius: 20, borderWidth: 1.5, padding: 20 },
-  avoidCard: { borderRadius: 20, borderWidth: 1.5, padding: 20 },
-
-  cardLabel:    { fontSize: 10, fontWeight: '800', letterSpacing: 1.2, marginBottom: 10 },
-  scenarioText: { fontSize: 17, fontWeight: '600', lineHeight: 26 },
-  goalText:     { fontSize: 17, fontWeight: '700', lineHeight: 26 },
-
-  micArea:        { alignItems: 'center', paddingTop: 8, gap: 14 },
-  instructionText:{ fontSize: 13, fontWeight: '600' },
-  micRing:        { width: 120, height: 120, borderRadius: 60, alignItems: 'center', justifyContent: 'center' },
-  micButton:      { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
-
-  centeredContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
-  statusText:        { fontSize: 16, fontWeight: '500' },
-
-  resultCircle:   { width: 120, height: 120, borderRadius: 60, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
-  resultTitle:    { fontSize: 28, fontWeight: '900', marginBottom: 10 },
-  resultSubtitle: { fontSize: 16, textAlign: 'center', lineHeight: 24, marginBottom: 36 },
-  resultBtn:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 32, paddingVertical: 16, borderRadius: 16 },
-  resultBtnLabel: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  micRing:   { width: 124, height: 124, borderRadius: 62, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
+  micButton: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
 });

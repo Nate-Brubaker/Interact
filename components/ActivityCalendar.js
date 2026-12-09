@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
-import { View, Text, Dimensions } from 'react-native';
+import { View, Dimensions } from 'react-native';
+import { Text } from './AppText';
 import { useTheme } from '../lib/theme';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
-const DAY_HEADERS = ['S', 'M', 'T', 'W', 'TH', 'F', 'S'];
+const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const CAL_GAP  = 4;
-const CAL_HALF = Math.floor((SCREEN_W - 64 - 16) / 2);
+const CAL_HALF = Math.floor((SCREEN_W - 40 - 16) / 2);
 const CELL     = Math.floor((CAL_HALF - 6 * CAL_GAP) / 7);
 
 export default function ActivityCalendar({ sessions }) {
@@ -33,14 +34,14 @@ export default function ActivityCalendar({ sessions }) {
   while (cells.length % 7 !== 0) cells.push(null);
   const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 
-  const inactiveBg = dark ? C.success + '1F' : '#DCFCE7';
+  const inactiveBg = C.bgAlt;
 
   return (
     <View style={{ width: CAL_HALF }}>
       <View style={{ flexDirection: 'row', gap: CAL_GAP, marginBottom: 6 }}>
         {DAY_HEADERS.map((h, i) => (
           <View key={i} style={{ width: CELL, alignItems: 'center' }}>
-            <Text style={{ fontSize: 9, fontWeight: '700', color: i === todayDow ? C.success : C.textMuted }}>{h}</Text>
+            <Text style={{ fontSize: 9, fontWeight: '700', color: i === todayDow ? C.accent : C.textMuted }}>{h}</Text>
           </View>
         ))}
       </View>
@@ -54,10 +55,10 @@ export default function ActivityCalendar({ sessions }) {
               const isToday = dateStr === todayStr;
               return (
                 <View key={colIdx} style={{
-                  width: CELL, height: CELL, borderRadius: 4,
-                  backgroundColor: active ? C.success : inactiveBg,
+                  width: CELL, height: CELL, borderRadius: CELL / 2,
+                  backgroundColor: active ? C.accent : inactiveBg,
                   borderWidth: isToday ? 2 : 0,
-                  borderColor: C.success,
+                  borderColor: C.accent,
                 }} />
               );
             })}

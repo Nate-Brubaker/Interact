@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Animated, ActivityIndicator, Dimensions,
-} from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, Animated, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { useTheme } from '../lib/theme';
+import { useTheme, SPACE, RADIUS } from '../lib/theme';
+import { Block, ThemedText, Line, Row, ValueRow, Button, ArtBackdrop } from '../components/ui';
+import { ART } from '../constants/art';
+import { StatusBar } from 'expo-status-bar';
 import { UNITS } from '../constants/lessons';
 import { CHALLENGES } from '../constants/challenges';
 import { useData } from '../lib/DataContext';
@@ -96,7 +96,6 @@ export default function LessonDetailScreen({ route, navigation }) {
 
   const challenge     = CHALLENGES.find(c => c.id === lesson.challengeId);
   const challengeDone = challenge ? completedIds.has(challenge.id) : false;
-  const unitColor     = unit.color;
   const navPadBottom  = insets.bottom + 20;
 
   function fadeTransition(cb) {
@@ -167,50 +166,27 @@ export default function LessonDetailScreen({ route, navigation }) {
 
   // ── LEARN ──────────────────────────────────────────────────────────────────
 
-  function LearnStep() {
+  function renderLearn() {
     const card = lesson.content[cardIndex];
+    const last = cardIndex === totalCards - 1;
     return (
       <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={S.stepContent} showsVerticalScrollIndicator={false} directionalLockEnabled>
-          <View style={[S.illustration, { backgroundColor: card.color + '18' }]}>
-            <View style={[S.illustrationInner, { backgroundColor: card.color + '30' }]}>
-              <Ionicons name={card.icon} size={64} color={card.color} />
+          <ThemedText variant="display">{card.heading}</ThemedText>
+          <ThemedText variant="body" tone="textSec" style={S.reading}>{card.body}</ThemedText>
+
+          {last && lesson.insight ? (
+            <View style={S.takeaway}>
+              <ArtBackdrop source={ART.learn} offsetY={-80} scale={1.1} dim />
+              <ThemedText variant="subhead" tone="onArtSec">Takeaway</ThemedText>
+              <ThemedText variant="title" tone="onArt" style={{ marginTop: SPACE.sm, lineHeight: 28 }}>{lesson.insight}</ThemedText>
             </View>
-          </View>
-
-          <View style={S.dotRow}>
-            {lesson.content.map((_, i) => (
-              <View key={i} style={[S.dot, { backgroundColor: i === cardIndex ? unitColor : C.border }]} />
-            ))}
-          </View>
-
-          <Text style={[S.cardHeading, { color: C.text }]}>{card.heading}</Text>
-          <Text style={[S.cardBody, { color: C.textSec }]}>{card.body}</Text>
-
-          {cardIndex === totalCards - 1 && lesson.insight && (
-            <View style={[S.insightBox, { backgroundColor: unitColor + '14', borderLeftColor: unitColor }]}>
-              <Text style={{ fontSize: 14, fontWeight: '700', color: unitColor, fontStyle: 'italic', lineHeight: 22 }}>
-                "{lesson.insight}"
-              </Text>
-            </View>
-          )}
+          ) : null}
         </ScrollView>
 
-        <View style={[S.navRow, { backgroundColor: C.bg, paddingBottom: navPadBottom }]}>
-          <TouchableOpacity
-            onPress={prevCard}
-            disabled={cardIndex === 0}
-            style={[S.navBtn, { backgroundColor: C.card, opacity: cardIndex === 0 ? 0.3 : 1 }]}
-          >
-            <Ionicons name="arrow-back" size={18} color={C.text} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={nextCard}
-            style={[S.navBtnPrimary, { backgroundColor: unitColor, flex: 1, justifyContent: 'center' }]}
-          >
-            <Text style={S.navBtnLabel}>{cardIndex < totalCards - 1 ? 'Next' : 'Start Quiz'}</Text>
-            <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 6 }} />
-          </TouchableOpacity>
+        <View style={[S.navRow, { borderTopColor: C.divider, paddingBottom: navPadBottom }]}>
+          <Button title="Back" variant="tinted" onPress={prevCard} disabled={cardIndex === 0} />
+          <Button title={last ? 'Start quiz' : 'Next'} onPress={nextCard} style={{ flex: 1 }} />
         </View>
       </Animated.View>
     );
@@ -218,233 +194,150 @@ export default function LessonDetailScreen({ route, navigation }) {
 
   // ── QUIZ ───────────────────────────────────────────────────────────────────
 
-  const QUIZ_TYPE_LABELS = {
-    identify_tone:   'IDENTIFY THE TONE',
-    match_intent:    'MATCH THE INTENT',
-    reword_quiz:     'REWORD IT',
-    complete_script: 'COMPLETE THE SCRIPT',
-  };
-
-  function QuizStep() {
+  function renderQuiz() {
     const q             = lesson.quiz[qIndex];
     const currentAnswer = quizAnswers[qIndex];
     const answered      = currentAnswer !== null;
+    const right         = answered && currentAnswer === q.correct;
     const LETTERS       = ['A', 'B', 'C', 'D'];
     const qType         = q.type ?? 'standard';
 
-    const headerLabel = qType === 'standard'
-      ? `QUESTION ${qIndex + 1} OF ${totalQ}`
-      : `${QUIZ_TYPE_LABELS[qType]} · ${qIndex + 1}/${totalQ}`;
-
-    const optionButtons = (
-      <View style={{ gap: 10, marginTop: 8 }}>
-        {q.options.map((opt, i) => {
-          const isCorrect  = i === q.correct;
-          const isSelected = i === currentAnswer;
-          let bg = C.card, border = C.border, textColor = C.text;
-          if (answered) {
-            if (isCorrect)       { bg = '#22C55E18'; border = '#22C55E'; textColor = '#22C55E'; }
-            else if (isSelected) { bg = '#EF444418'; border = '#EF4444'; textColor = '#EF4444'; }
-          }
-          return (
-            <TouchableOpacity
-              key={i}
-              onPress={() => selectAnswer(i)}
-              activeOpacity={answered ? 1 : 0.7}
-              style={[S.optionBtn, { backgroundColor: bg, borderColor: border }]}
-            >
-              <View style={[S.optionLetter, { backgroundColor: answered && isCorrect ? '#22C55E' : answered && isSelected ? '#EF4444' : unitColor + '18' }]}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: answered && (isCorrect || isSelected) ? '#fff' : unitColor }}>
-                  {LETTERS[i]}
-                </Text>
-              </View>
-              <Text style={[S.optionText, { color: textColor }]}>{opt}</Text>
-              {answered && isCorrect  && <Ionicons name="checkmark-circle" size={18} color="#22C55E" />}
-              {answered && isSelected && !isCorrect && <Ionicons name="close-circle" size={18} color="#EF4444" />}
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    );
-
     return (
       <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={S.stepContent} showsVerticalScrollIndicator={false} directionalLockEnabled>
-          <View style={[S.quizHeader, { backgroundColor: unitColor + '14' }]}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: unitColor, letterSpacing: 1 }}>
-              {headerLabel}
-            </Text>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: SPACE.group, paddingBottom: SPACE.lg }} showsVerticalScrollIndicator={false} directionalLockEnabled>
+          <Block>
+            {(qType === 'identify_tone' || qType === 'reword_quiz') && q.context
+              ? <ThemedText variant="callout">{q.context}</ThemedText>
+              : null}
+
+            {(qType === 'identify_tone' || qType === 'match_intent') && (
+              <Line size="title" style={{ marginTop: SPACE.lg }}>{q.statement}</Line>
+            )}
+
+            {qType === 'reword_quiz' && (
+              <>
+                <Line size="title" style={{ marginTop: SPACE.lg }}>{q.original}</Line>
+                <ThemedText variant="footnote" style={{ marginTop: 6, marginLeft: Line.HANG.title }}>The original line</ThemedText>
+              </>
+            )}
+
+            {qType === 'complete_script' && (
+              <View style={{ marginTop: SPACE.lg, gap: SPACE.md }}>
+                {q.conversation.map((line, i) => {
+                  const blank = line.text === '____';
+                  const you   = line.speaker === 'You';
+                  return (
+                    <View key={i} style={{ flexDirection: 'row' }}>
+                      <ThemedText variant="subhead" tone={you ? 'accent' : 'textMuted'} style={{ width: 52 }}>{line.speaker}</ThemedText>
+                      {blank ? (
+                        answered
+                          ? <ThemedText variant="callout" tone={right ? 'success' : 'danger'} style={{ flex: 1, fontWeight: '600' }}>{q.options[currentAnswer]}</ThemedText>
+                          : <View style={{ flex: 1, borderBottomWidth: 2, borderColor: C.accent, height: 22, marginRight: SPACE.xl }} accessibilityLabel="Blank, choose an answer below" />
+                      ) : (
+                        <ThemedText variant="callout" tone="text" style={{ flex: 1 }}>{line.text}</ThemedText>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            <ThemedText variant="title" style={{ marginTop: SPACE.lg }}>
+              {qType === 'standard' ? q.question : q.prompt}
+            </ThemedText>
+          </Block>
+
+          {/* Options as plain rows */}
+          <View style={{ marginTop: SPACE.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.divider }}>
+            {q.options.map((opt, i) => {
+              const isCorrect  = i === q.correct;
+              const isSelected = i === currentAnswer;
+              const tone = !answered ? 'text' : isCorrect ? 'success' : isSelected ? 'danger' : 'textMuted';
+              return (
+                <Row
+                  key={i}
+                  onPress={() => selectAnswer(i)}
+                  disabled={answered}
+                  last={i === q.options.length - 1}
+                  inset={SPACE.gutter + 32}
+                  accessibilityLabel={`${LETTERS[i]}, ${opt}${answered && isCorrect ? ', correct answer' : ''}${answered && isSelected && !isCorrect ? ', your answer, incorrect' : ''}`}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                    <ThemedText variant="headline" tone={answered ? tone : 'accent'} style={{ width: 32 }}>{LETTERS[i]}</ThemedText>
+                    <ThemedText tone={tone} style={{ flex: 1, fontWeight: answered && (isCorrect || isSelected) ? '600' : '400' }}>{opt}</ThemedText>
+                    {answered && (isCorrect || isSelected) ? (
+                      <ThemedText variant="subhead" tone={isCorrect ? 'success' : 'danger'} style={{ marginLeft: SPACE.sm }}>
+                        {isCorrect ? 'Correct' : 'Your pick'}
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                </Row>
+              );
+            })}
           </View>
 
-          {qType === 'standard' && (
-            <>
-              <Text style={[S.questionText, { color: C.text }]}>{q.question}</Text>
-              {optionButtons}
-            </>
-          )}
-
-          {qType === 'identify_tone' && (
-            <>
-              {q.context && <Text style={[S.cardBody, { color: C.textSec, marginBottom: 12 }]}>{q.context}</Text>}
-              <View style={[S.quoteBubble, { backgroundColor: dark ? '#1E293B' : '#F1F5F9', borderColor: C.border }]}>
-                <Text style={{ fontSize: 15, fontStyle: 'italic', color: C.text, lineHeight: 24 }}>"{q.statement}"</Text>
-              </View>
-              <Text style={[S.questionText, { color: C.text }]}>{q.prompt}</Text>
-              {optionButtons}
-            </>
-          )}
-
-          {qType === 'match_intent' && (
-            <>
-              <View style={[S.quoteBubble, { backgroundColor: dark ? '#1E293B' : '#F1F5F9', borderColor: C.border }]}>
-                <Text style={{ fontSize: 15, color: C.text, lineHeight: 24 }}>{q.statement}</Text>
-              </View>
-              <Text style={[S.questionText, { color: C.text }]}>{q.prompt}</Text>
-              {optionButtons}
-            </>
-          )}
-
-          {qType === 'reword_quiz' && (
-            <>
-              {q.context && <Text style={[S.cardBody, { color: C.textSec, marginBottom: 12 }]}>{q.context}</Text>}
-              <View style={[S.originalBubble, { backgroundColor: '#F59E0B12', borderColor: '#F59E0B55' }]}>
-                <Text style={{ fontSize: 10, fontWeight: '800', color: '#F59E0B', letterSpacing: 1.2, marginBottom: 8 }}>ORIGINAL</Text>
-                <Text style={{ fontSize: 15, fontStyle: 'italic', color: C.text, lineHeight: 24 }}>"{q.original}"</Text>
-              </View>
-              <Text style={[S.questionText, { color: C.text }]}>{q.prompt}</Text>
-              {optionButtons}
-            </>
-          )}
-
-          {qType === 'complete_script' && (
-            <>
-              <View style={[S.scriptCard, { backgroundColor: dark ? '#1E293B' : '#F8FAFC', borderColor: C.border }]}>
-                {q.conversation.map((line, i) => (
-                  <View key={i} style={{ gap: 4, marginBottom: i < q.conversation.length - 1 ? 16 : 0 }}>
-                    <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 1, color: line.speaker === 'You' ? unitColor : C.textMuted }}>
-                      {line.speaker.toUpperCase()}
-                    </Text>
-                    {line.text === '____'
-                      ? answered
-                        ? <Text style={{ fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: currentAnswer === q.correct ? '#22C55E' : '#EF4444' }}>
-                            "{q.options[currentAnswer]}"
-                          </Text>
-                        : <View style={[S.scriptBlank, { borderColor: unitColor + '70' }]}>
-                            <Text style={{ color: unitColor + '90', fontSize: 12, fontWeight: '600' }}>choose below</Text>
-                          </View>
-                      : <Text style={{ fontSize: 15, lineHeight: 22, color: C.text }}>"{line.text}"</Text>
-                    }
-                  </View>
-                ))}
-              </View>
-              <Text style={[S.questionText, { color: C.text }]}>{q.prompt}</Text>
-              {optionButtons}
-            </>
-          )}
-
           {answered && (
-            <View style={[S.feedbackBox, {
-              backgroundColor: currentAnswer === q.correct ? '#22C55E14' : '#EF444414',
-              borderColor: currentAnswer === q.correct ? '#22C55E' : '#EF4444',
-            }]}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: currentAnswer === q.correct ? '#22C55E' : '#EF4444' }}>
-                {currentAnswer === q.correct ? '✓ Correct!' : '✗ Not quite'}
-              </Text>
-              {q.explanation
-                ? <Text style={{ fontSize: 13, color: C.textSec, marginTop: 4, lineHeight: 20 }}>{q.explanation}</Text>
-                : <Text style={{ fontSize: 13, color: C.textSec, marginTop: 4, lineHeight: 20 }}>The correct answer is: {q.options[q.correct]}</Text>
-              }
-            </View>
+            <Block style={{ marginTop: SPACE.lg }}>
+              <ThemedText variant="headline" tone={right ? 'success' : 'danger'}>{right ? 'Correct' : 'Not quite'}</ThemedText>
+              <ThemedText variant="callout" style={{ marginTop: 4 }}>
+                {q.explanation ?? `The answer is: ${q.options[q.correct]}`}
+              </ThemedText>
+            </Block>
           )}
         </ScrollView>
 
-        <View style={[S.navRow, { backgroundColor: C.bg, paddingBottom: navPadBottom }]}>
-          {answered && (
-            <TouchableOpacity onPress={nextQuestion} style={[S.navBtnPrimary, { backgroundColor: unitColor, flex: 1, justifyContent: 'center' }]}>
-              <Text style={S.navBtnLabel}>{qIndex < totalQ - 1 ? 'Next Question' : 'Start Practice'}</Text>
-              <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 6 }} />
-            </TouchableOpacity>
-          )}
+        <View style={[S.navRow, { borderTopColor: C.divider, paddingBottom: navPadBottom }]}>
+          <Button title="Back" variant="tinted" onPress={prevQuestion} />
+          <Button
+            title={qIndex < totalQ - 1 ? 'Next question' : 'Start practice'}
+            onPress={nextQuestion}
+            disabled={!answered}
+            style={{ flex: 1 }}
+          />
         </View>
       </Animated.View>
     );
   }
 
-  // ── PRACTICE ───────────────────────────────────────────────────────────────
-  // Normally never seen - auto-launches drills. Shown only if user closes a drill mid-way.
-
   // ── CHALLENGE ──────────────────────────────────────────────────────────────
 
-  function ChallengeStep() {
+  function renderChallenge() {
     if (!challenge) {
       return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <TouchableOpacity onPress={completeLesson} style={[S.navBtnPrimary, { backgroundColor: unitColor }]}>
-            <Text style={S.navBtnLabel}>Complete Lesson</Text>
-          </TouchableOpacity>
+        <View style={{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: SPACE.gutter, paddingBottom: navPadBottom }}>
+          <ThemedText variant="display" style={{ marginBottom: SPACE.lg }}>Nice work. That's the lesson.</ThemedText>
+          <Button title="Finish lesson" onPress={completeLesson} />
         </View>
       );
     }
 
-    const DIFF_COLOR = { Easy: '#22C55E', Medium: '#F97316', Hard: '#EF4444' };
-    const dc = DIFF_COLOR[challenge.difficulty] ?? unitColor;
-
     return (
       <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={S.stepContent} showsVerticalScrollIndicator={false} directionalLockEnabled>
-          <View style={[S.illustration, { backgroundColor: dc + '14' }]}>
-            <View style={[S.illustrationInner, { backgroundColor: dc + '28' }]}>
-              <Ionicons name={challenge.icon} size={64} color={dc} />
-            </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: SPACE.group, paddingBottom: SPACE.lg }} showsVerticalScrollIndicator={false} directionalLockEnabled>
+          <View style={S.challengeArt}>
+            <ArtBackdrop source={ART.challenges} offsetY={-60} scale={1.2} />
+            <ThemedText variant="hero" accessibilityRole="header">Try it for real: {challenge.title}</ThemedText>
+            <ThemedText variant="body" tone="onArtSec" style={S.reading}>{challenge.description}</ThemedText>
           </View>
 
-          <Text style={[S.sectionLabel, { color: C.textMuted }]}>YOUR CHALLENGE</Text>
-          <Text style={[S.cardHeading, { color: C.text }]}>{challenge.title}</Text>
-          <Text style={[S.cardBody, { color: C.textSec }]}>{challenge.description}</Text>
-
-          <View style={[S.challengeMeta, { backgroundColor: C.card }]}>
-            <View style={[S.diffBadge, { backgroundColor: dc + '18' }]}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: dc }}>{challenge.difficulty}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Ionicons name="star" size={13} color="#F59E0B" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: C.text }}>{challenge.xp} XP</Text>
-            </View>
-            <View style={[S.tagBadge, { backgroundColor: C.bgAlt }]}>
-              <Text style={{ fontSize: 11, fontWeight: '600', color: C.textMuted }}>{challenge.tag}</Text>
-            </View>
+          <View style={{ marginTop: SPACE.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.divider }}>
+            <ValueRow label="Difficulty" value={challenge.difficulty} />
+            <ValueRow label="Reward" value={`${challenge.xp} XP`} />
+            <ValueRow label="Skill" value={challenge.tag} last />
           </View>
 
           {challengeDone && (
-            <View style={[S.doneBox, { backgroundColor: '#22C55E14', borderColor: '#22C55E' }]}>
-              <Ionicons name="checkmark-circle" size={18} color="#22C55E" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#22C55E', marginLeft: 8 }}>Challenge already completed</Text>
-            </View>
+            <Block style={{ marginTop: SPACE.lg }}>
+              <ThemedText variant="headline" tone="success">You already completed this challenge</ThemedText>
+            </Block>
           )}
         </ScrollView>
 
-        <View style={[S.navRow, { backgroundColor: C.bg, gap: 10, paddingBottom: navPadBottom }]}>
+        <View style={[S.navRow, { borderTopColor: C.divider, paddingBottom: navPadBottom }]}>
           {!challengeDone && (
-            <TouchableOpacity
-              onPress={handleAcceptChallenge}
-              disabled={completing}
-              style={[S.navBtn, { backgroundColor: dc + '18', borderWidth: 1.5, borderColor: dc + '55', flex: 1, justifyContent: 'center' }]}
-            >
-              {completing
-                ? <ActivityIndicator size="small" color={dc} />
-                : <>
-                    <Ionicons name="trophy-outline" size={15} color={dc} style={{ marginRight: 6 }} />
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: dc }}>Mark Done</Text>
-                  </>}
-            </TouchableOpacity>
+            <Button title="I did it" variant="tinted" loading={completing} onPress={handleAcceptChallenge} />
           )}
-          <TouchableOpacity
-            onPress={completeLesson}
-            style={[S.navBtnPrimary, { backgroundColor: unitColor, flex: 1, justifyContent: 'center' }]}
-          >
-            <Ionicons name="checkmark-circle-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
-            <Text style={S.navBtnLabel}>Complete Lesson</Text>
-          </TouchableOpacity>
+          <Button title="Finish lesson" onPress={completeLesson} style={{ flex: 1 }} />
         </View>
       </Animated.View>
     );
@@ -452,18 +345,24 @@ export default function LessonDetailScreen({ route, navigation }) {
 
   // ── Root render ────────────────────────────────────────────────────────────
 
+  const stepLabel = step === 0 ? `${cardIndex + 1} of ${totalCards}`
+    : step === 1 ? (drillsLaunched ? 'Practice' : `Question ${qIndex + 1} of ${totalQ}`)
+    : 'Challenge';
+
   return (
-    <View style={[S.root, { backgroundColor: C.bg }]}>
-      <View style={[S.lessonHeader, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={handleBack} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <Ionicons name="close" size={24} color={C.textMuted} />
-        </TouchableOpacity>
-        <View style={[S.progressBarBg, { backgroundColor: C.border }]}>
-          <Animated.View style={[S.progressFill, {
-            backgroundColor: unitColor,
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <View style={[S.lessonHeader, { paddingTop: insets.top + SPACE.sm }]}>
+        <Pressable onPress={handleBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close lesson">
+          <Ionicons name="close" size={26} color={C.textSec} />
+        </Pressable>
+        <View style={{ flex: 1, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: C.accentBg }}>
+          <Animated.View style={{
+            height: '100%', borderRadius: 3, backgroundColor: C.accent,
             width: progressAnim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
-          }]} />
+          }} />
         </View>
+        <ThemedText variant="subhead" style={{ textAlign: 'right' }}>{stepLabel}</ThemedText>
       </View>
 
       <View style={{ flex: 1 }} onLayout={e => setPagerHeight(e.nativeEvent.layout.height)}>
@@ -476,9 +375,9 @@ export default function LessonDetailScreen({ route, navigation }) {
             showsHorizontalScrollIndicator={false}
             style={StyleSheet.absoluteFill}
           >
-            <View style={{ width: SCREEN_W, height: pagerHeight }}><LearnStep /></View>
-            <View style={{ width: SCREEN_W, height: pagerHeight }}><QuizStep /></View>
-            <View style={{ width: SCREEN_W, height: pagerHeight }}><ChallengeStep /></View>
+            <View style={{ width: SCREEN_W, height: pagerHeight }}>{renderLearn()}</View>
+            <View style={{ width: SCREEN_W, height: pagerHeight }}>{renderQuiz()}</View>
+            <View style={{ width: SCREEN_W, height: pagerHeight }}>{renderChallenge()}</View>
           </ScrollView>
         )}
       </View>
@@ -487,49 +386,11 @@ export default function LessonDetailScreen({ route, navigation }) {
 }
 
 const S = StyleSheet.create({
-  root: { flex: 1 },
-
-  lessonHeader:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, gap: 14 },
-  progressBarBg: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
-  progressFill:  { height: '100%', borderRadius: 4 },
-
-  stepContent: { padding: 20, paddingBottom: 16 },
-
-  illustration:      { borderRadius: 24, height: 200, alignItems: 'center', justifyContent: 'center', marginBottom: 24, overflow: 'hidden' },
-  illustrationInner: { width: 120, height: 120, borderRadius: 60, alignItems: 'center', justifyContent: 'center' },
-
-  dotRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 20 },
-  dot:    { width: 7, height: 7, borderRadius: 4 },
-
-  cardHeading: { fontSize: 22, fontWeight: '900', lineHeight: 28, marginBottom: 12 },
-  cardBody:    { fontSize: 15, lineHeight: 24, marginBottom: 16 },
-  insightBox:  { borderLeftWidth: 3, paddingLeft: 14, paddingVertical: 12, borderRadius: 4, marginTop: 8 },
-  sectionLabel:{ fontSize: 11, fontWeight: '700', letterSpacing: 1.2, marginBottom: 8 },
-
-  navRow:        { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 },
-  navBtn:        { height: 50, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  navBtnPrimary: { height: 50, borderRadius: 14, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
-  navBtnLabel:   { fontSize: 15, fontWeight: '700', color: '#fff' },
-
-  quizHeader:   { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start', marginBottom: 16 },
-  questionText: { fontSize: 18, fontWeight: '800', lineHeight: 26, marginBottom: 20 },
-  optionBtn:    { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: 1.5, padding: 14 },
-  optionLetter: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  optionText:   { flex: 1, fontSize: 14, fontWeight: '600', lineHeight: 20 },
-  feedbackBox:  { borderWidth: 1.5, borderRadius: 12, padding: 14, marginTop: 16 },
-
-  scoreCircle: { width: 120, height: 120, borderRadius: 60, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
-  scoreNum:    { fontSize: 36, fontWeight: '900' },
-
-  focusBox: { borderLeftWidth: 3, paddingLeft: 14, paddingVertical: 12, borderRadius: 4, marginBottom: 8 },
-
-  quoteBubble:    { borderRadius: 14, borderWidth: 1, padding: 16, marginBottom: 16 },
-  originalBubble: { borderRadius: 14, borderWidth: 1.5, padding: 16, marginBottom: 16 },
-  scriptCard:     { borderRadius: 14, borderWidth: 1, padding: 16, marginBottom: 16 },
-  scriptBlank:    { borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', paddingVertical: 8, paddingHorizontal: 12, alignSelf: 'flex-start', minWidth: 140 },
-
-  challengeMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 14, marginBottom: 16 },
-  diffBadge:     { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  tagBadge:      { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  doneBox:       { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 12, padding: 14 },
+  lessonHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.md, gap: SPACE.md },
+  stepContent:  { paddingHorizontal: SPACE.gutter, paddingTop: SPACE.group, paddingBottom: SPACE.lg },
+  reading:      { marginTop: SPACE.md, lineHeight: 27 },
+  // The two art moments in a lesson: the takeaway, and the real-world challenge.
+  takeaway:     { marginTop: SPACE.section, padding: SPACE.lg, borderRadius: RADIUS.sheet, borderCurve: 'continuous', overflow: 'hidden' },
+  challengeArt: { paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xl, paddingBottom: SPACE.xl, overflow: 'hidden' },
+  navRow:       { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm + 2, paddingHorizontal: SPACE.gutter, paddingTop: SPACE.md - 4, borderTopWidth: StyleSheet.hairlineWidth },
 });
